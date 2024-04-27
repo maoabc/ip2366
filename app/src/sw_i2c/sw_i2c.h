@@ -3,6 +3,11 @@
 
 #include <stdint.h>
 
+#define TRUE 1
+#define FALSE 0
+
+
+
 #define SW_I2C_WAIT_TIME    10 // 10us 100kHz
 
 

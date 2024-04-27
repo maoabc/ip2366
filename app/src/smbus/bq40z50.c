@@ -38,5 +38,5 @@ uint16_t bq_read_FullChargeCapacity(smbus_ctx *ctx) {
   uint16_t cap = 0;
   HAL_Delay(READ_DELAY);
   smbus_read_u16(ctx, BQ_ADDR, 0x10, &cap);
-  return (uint8_t)cap;
+  return cap;
 }

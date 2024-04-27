@@ -63,10 +63,10 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+    app/src/sw_i2c/sw_i2c.c
+    app/src/ip2366.c
     app/src/smbus/smbus.c
     app/src/smbus/bq40z50.c
-    app/src/sw_i2c/sw_i2c.c
-    app/src/ip2366_i2c.c
     app/src/bm.c
     app/src/keys.c
 )

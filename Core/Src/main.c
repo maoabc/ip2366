@@ -24,9 +24,9 @@
 
 #include "bm.h"
 #include "keys.h"
-#include "my_semihosting.h"
 #include "stdlib.h"
 #include "u8g2.h"
+#include <stdio.h>
 
 /* USER CODE END Includes */
 

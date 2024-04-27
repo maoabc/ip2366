@@ -3,7 +3,7 @@
 #define __BM_H__
 
 #include "smbus/bq40z50.h"
-#include "ip2366_i2c.h"
+#include "ip2366.h"
 #include <stdint.h>
 
 typedef struct {

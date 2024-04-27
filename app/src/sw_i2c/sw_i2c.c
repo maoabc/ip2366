@@ -2,13 +2,6 @@
 
 #include "sw_i2c.h"
 
-#ifndef TRUE
-	#define TRUE 1
-#endif
-#ifndef FALSE
-	#define FALSE 0
-#endif
-
 // sw_i2c 初始化
 void SW_I2C_initial(sw_i2c_t *d)
 {
