@@ -131,23 +131,23 @@ static void exit_stop_mode(void) {
 
 // 对电压进行格式化，只显示到小数点2位
 #define formatVoltage(_buf, _vol)                                              \
-  { snprintf(_buf, sizeof(_buf), "%d.%03dV", _vol / 1000, (_vol % 1000)); }
+  snprintf(_buf, sizeof(_buf), "%d.%03dV", (_vol) / 1000, ((_vol) % 1000))
 
 #define formatTemp(_buf, _temp)                                                \
-  { snprintf(_buf, sizeof(_buf), "%d.%1d°C", _temp / 10, _temp % 10); }
+  snprintf(_buf, sizeof(_buf), "%d.%1d°C", (_temp) / 10, (_temp) % 10)
 
 #define formatPower(_buf, _power)                                              \
-  {                                                                            \
-    snprintf(_buf, sizeof(_buf), "%d.%02dW", (int16_t)((_power) / 100),        \
-             (uint8_t)(my_abs(_power) % 100));                                 \
-  }
+                                                                               \
+  snprintf(_buf, sizeof(_buf), "%d.%02dW", (int16_t)((_power) / 100),          \
+           (uint8_t)(my_abs(_power) % 100))
 
 #define SCREEN_HEIGHT 64
 #define SCREEN_WIDTH 128
 // 屏幕左右分成两份，左边显示电池组信息，右边显示快充信息
 #define SUB_X 80
 
-static void mainScreen(u8g2_t *u8g2, bat_info *info, dcdc_info *ip2366_info) {
+static void mainScreen(u8g2_t *u8g2, const bat_info *info,
+                       const dcdc_info *ip2366_info) {
 #define START_X SUB_X + 3
 #define LEFT 5
   char buf[32];
@@ -179,14 +179,14 @@ static void mainScreen(u8g2_t *u8g2, bat_info *info, dcdc_info *ip2366_info) {
 
       // 右边快充口状态
       {
-        u8g2_DrawUTF8(u8g2, START_X, posY, "C1");
 
         if (ip2366_info->enable) {
-          char *in_out=NULL;
+          u8g2_DrawUTF8(u8g2, START_X, posY, "C1");
+          char *in_out = NULL;
           // 判断输入输出状态
           if (IP2366_CHG_EN(ip2366_info->state)) {
             in_out = "IN";
-          } else if(IP2366_OUTPUT_EN(ip2366_info->state)){
+          } else if (IP2366_OUTPUT_EN(ip2366_info->state)) {
             in_out = "OUT";
           }
 
@@ -250,7 +250,6 @@ static void mainScreen(u8g2_t *u8g2, bat_info *info, dcdc_info *ip2366_info) {
         // u8g2_DrawUTF8(u8g2, START_X, posY+h+h, buf);
       }
     }
-
   } while (u8g2_NextPage(u8g2));
 }
 
@@ -316,7 +315,7 @@ int main(void) {
     if (stop_count == 0) { // 计数为0,进入stop模式
       enter_stop_mode();
     }
-    get_battery_info(&bq40z50_ctx,&info);
+    get_battery_info(&bq40z50_ctx, &info);
     get_ip2366_info(&ip2366_info);
 
     mainScreen(&u8g2, &info, &ip2366_info);
@@ -476,19 +475,13 @@ static void MX_GPIO_Init(void) {
 /* USER CODE BEGIN 4 */
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
-  if (GPIO_Pin == KEY1_Pin) {
-    if (stop_count == 0) {
-      exit_stop_mode();
-    }
-    // 只要有按键则重置计数
-    stop_count = 10;
-  } else if (GPIO_Pin == INT_2366_Pin) {
+  // 只要有按键则重置计数或者ip2366唤醒
+  if (GPIO_Pin == KEY1_Pin || GPIO_Pin == INT_2366_Pin) {
     if (stop_count == 0) { // stop模式下，而ip2366状态变化则唤醒
       exit_stop_mode();
     }
     // ip2366激活或者进入休眠都需要重置stop计数
     stop_count = 10;
-    //        HAL_Delay(100);
   }
 }
 
