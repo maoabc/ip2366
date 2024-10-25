@@ -52,7 +52,16 @@ add_executable(${CMAKE_PROJECT_NAME})
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 
+add_subdirectory(libs/smbus)
+
+add_subdirectory(libs/sw_i2c)
+
 add_subdirectory(libs/u8g2)
+
+add_subdirectory(libs/button)
+
+add_subdirectory(libs/bq40z50)
+add_subdirectory(libs/ip2366)
 
 
 
@@ -63,12 +72,10 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    app/src/sw_i2c/sw_i2c.c
-    app/src/ip2366.c
-    app/src/smbus/smbus.c
-    app/src/smbus/bq40z50.c
     app/src/bm.c
-    app/src/keys.c
+    app/src/bq40z50_setup.c
+    app/src/ip2366_setup.c
+    app/src/display.c
 )
 
 # Add include paths
@@ -85,6 +92,11 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 target_link_libraries(${CMAKE_PROJECT_NAME}
     stm32cubemx
     u8g2
+    ip2366
+    bq40z50
+    sw_smbus
+    sw_i2c
+    button
 )
 
 

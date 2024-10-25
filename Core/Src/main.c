@@ -22,11 +22,10 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
-#include "bm.h"
-#include "keys.h"
-#include "stdlib.h"
-#include "u8g2.h"
-#include <stdio.h>
+
+#include "display.h"
+#include "button.h"
+#include "my_semihosting.h"
 
 /* USER CODE END Includes */
 
@@ -63,197 +62,36 @@ static void MX_I2C1_Init(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-u8g2_t u8g2;
-
-static uint8_t u8x8_gpio_and_delay_hw(u8x8_t *u8x8, uint8_t msg,
-                                      uint8_t arg_int, void *arg_ptr) {
-  switch (msg) {
-  case U8X8_MSG_DELAY_MILLI: // delay arg_int * 1 milli second
-    HAL_Delay(arg_int);
-    break;
-  default:
-    break;
-  }
-  return 1;
-}
-
-#define DEVICE_ADDRESS 0x3C
-#define TX_TIMEOUT 100
-
-static uint8_t u8x8_byte_stm32_hw_i2c(u8x8_t *u8x8, uint8_t msg,
-                                      uint8_t arg_int, void *arg_ptr) {
-  /* u8g2/u8x8 will never send more than 32 bytes between START_TRANSFER and
-   * END_TRANSFER */
-  static uint8_t buffer[32];
-  static uint8_t buf_idx;
-
-  uint8_t *data;
-
-  switch (msg) {
-  case U8X8_MSG_BYTE_SEND:
-    data = (uint8_t *)arg_ptr;
-    while (arg_int > 0) {
-      buffer[buf_idx++] = *data;
-      data++;
-      arg_int--;
-    }
-    break;
-  case U8X8_MSG_BYTE_INIT:
-    /* add your custom code to init i2c subsystem */
-    break;
-  case U8X8_MSG_BYTE_SET_DC:
-    break;
-  case U8X8_MSG_BYTE_START_TRANSFER:
-    buf_idx = 0;
-    break;
-  case U8X8_MSG_BYTE_END_TRANSFER:
-    if (HAL_I2C_Master_Transmit(&hi2c1, (DEVICE_ADDRESS << 1), buffer, buf_idx,
-                                TX_TIMEOUT) != HAL_OK)
-      return 0;
-    break;
-  default:
-    return 0;
-  }
-  return 1;
-}
-
 static void enter_stop_mode(void) {
-  u8g2_SetPowerSave(&u8g2, 1);
+    display_off();
   HAL_PWR_EnterSTOPMode(PWR_LOWPOWERREGULATOR_ON, PWR_STOPENTRY_WFI);
-}
-
-static void exit_stop_mode(void) {
   SystemClock_Config();
-  u8g2_SetPowerSave(&u8g2, 0);
+  display_on();
 }
 
-#define my_abs(_n) (((_n) < 0) ? -(_n) : (_n))
+extern void bq40z50_hw_setup(bq40z50_chip *chip);
+extern void ip2366_hw_setup(ip2366_chip *chip);
 
-// 对电压进行格式化，只显示到小数点2位
-#define formatVoltage(_buf, _vol)                                              \
-  snprintf(_buf, sizeof(_buf), "%d.%03dV", (_vol) / 1000, ((_vol) % 1000))
+static uint8_t stop_count = 20;
 
-#define formatTemp(_buf, _temp)                                                \
-  snprintf(_buf, sizeof(_buf), "%d.%1d°C", (_temp) / 10, (_temp) % 10)
+ip2366_chip ip2366;
+bq40z50_chip bq40z50;
 
-#define formatPower(_buf, _power)                                              \
-                                                                               \
-  snprintf(_buf, sizeof(_buf), "%d.%02dW", (int16_t)((_power) / 100),          \
-           (uint8_t)(my_abs(_power) % 100))
+#define BUTTON1_ID 1
 
-#define SCREEN_HEIGHT 64
-#define SCREEN_WIDTH 128
-// 屏幕左右分成两份，左边显示电池组信息，右边显示快充信息
-#define SUB_X 80
+static struct Button btn1;
 
-static void mainScreen(u8g2_t *u8g2, const bat_info *info,
-                       const dcdc_info *ip2366_info) {
-#define START_X SUB_X + 3
-#define LEFT 5
-  char buf[32];
-  u8g2_FirstPage(u8g2);
-  do {
-    u8g2_ClearBuffer(u8g2);
-    u8g2_SetDrawColor(u8g2, 1);
-    u8g2_uint_t posY = 0;
-
-    // 屏幕左右分割线
-    u8g2_DrawLine(u8g2, SUB_X, 0, SUB_X, 64);
-
-    {
-      u8g2_SetFont(u8g2, u8g2_font_7x14_tf);
-      u8g2_uint_t head_height = u8g2_GetAscent(u8g2) - u8g2_GetDescent(u8g2);
-
-      posY = head_height;
-
-      // 左上温度
-      formatTemp(buf, info->temp);
-      u8g2_DrawUTF8(u8g2, LEFT, posY, buf);
-
-      // 右上容量百分比
-      {
-        snprintf(buf, sizeof(buf), "%d%%", info->rsoc);
-        u8g2_uint_t w = u8g2_GetUTF8Width(u8g2, buf);
-        u8g2_DrawUTF8(u8g2, SUB_X - w - 3, posY, buf);
-      }
-
-      // 右边快充口状态
-      {
-
-        if (ip2366_info->enable) {
-          u8g2_DrawUTF8(u8g2, START_X, posY, "C1");
-          char *in_out = NULL;
-          // 判断输入输出状态
-          if (IP2366_CHG_EN(ip2366_info->state)) {
-            in_out = "IN";
-          } else if (IP2366_OUTPUT_EN(ip2366_info->state)) {
-            in_out = "OUT";
-          }
-
-          if (in_out) {
-            // 输入/输出状态
-            u8g2_uint_t w = u8g2_GetUTF8Width(u8g2, in_out);
-            u8g2_DrawUTF8(u8g2, SCREEN_WIDTH - w, posY, in_out);
-          }
-        }
-      }
-
-      // 跳过几个像素
-      posY += 3;
-    }
-
-    {
-      // 电压，电流字体，小一些
-      u8g2_SetFont(u8g2, u8g2_font_6x12_tf);
-      u8g2_uint_t h = u8g2_GetAscent(u8g2) - u8g2_GetDescent(u8g2);
-
-      posY += h;
-
-      // 显示电压，转换为V
-      formatVoltage(buf, info->voltage);
-      u8g2_DrawUTF8(u8g2, LEFT, posY, buf);
-      // 快充口电压
-      if (ip2366_info->enable) {
-        formatVoltage(buf, ip2366_info->sys_voltage);
-        u8g2_DrawUTF8(u8g2, START_X, posY, buf);
-      }
-
-      posY += h;
-      // 电流
-      snprintf(buf, sizeof(buf), "%dmA", info->current);
-      u8g2_DrawUTF8(u8g2, LEFT, posY, buf);
-      // 快充口电流
-      if (ip2366_info->enable) {
-        snprintf(buf, sizeof(buf), "%dmA", my_abs(ip2366_info->sys_current));
-        u8g2_DrawUTF8(u8g2, START_X, posY, buf);
-      }
-      // 额外增加些空间
-      posY += 2;
-    }
-    {
-      u8g2_SetFont(u8g2, u8g2_font_10x20_tf);
-      u8g2_uint_t h = u8g2_GetAscent(u8g2) - u8g2_GetDescent(u8g2);
-
-      // 忽略10mW以下的小数
-      int32_t power = info->voltage * info->current / 10000;
-      formatPower(buf, power);
-      u8g2_DrawUTF8(u8g2, LEFT, posY + h, buf);
-
-      if (ip2366_info->enable) {
-        formatPower(buf, ip2366_info->sys_power);
-        u8g2_SetFont(u8g2, u8g2_font_7x14_tf);
-        u8g2_uint_t h = u8g2_GetAscent(u8g2) - u8g2_GetDescent(u8g2);
-        u8g2_DrawUTF8(u8g2, START_X, posY + h, buf);
-        // uint8_t n=(uint8_t)((power_2366/(float)my_abs(power))*100);
-        // 测试用，显示效率
-        // snprintf(buf, sizeof(buf), "%d%%", n);
-        // u8g2_DrawUTF8(u8g2, START_X, posY+h+h, buf);
-      }
-    }
-  } while (u8g2_NextPage(u8g2));
+static bool buttonActive(uint8_t id) {
+  if (id == BUTTON1_ID) {
+    // 低电平触发
+    return HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == RESET;
+  }
+  return false;
 }
 
-uint8_t stop_count = 10;
+static void buttonClick(uint8_t id) {
+
+}
 
 /* USER CODE END 0 */
 
@@ -289,20 +127,19 @@ int main(void) {
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
 
-  smbus_ctx bq40z50_ctx;
-  smbus_init(&bq40z50_ctx, GPIOA, SMBC_Pin, SMBD_Pin);
+  button_init(&btn1, BUTTON1_ID, buttonActive);
 
-  ip2366_i2c_init();
+  button_setClickListener(&btn1, buttonClick);
+  button_add(&btn1);
+
+  bq40z50_hw_setup(&bq40z50);
+  ip2366_hw_setup(&ip2366);
 
   bat_info info = {0};
   dcdc_info ip2366_info = {0};
-
-  u8g2_Setup_ssd1306_i2c_128x64_noname_f(&u8g2, U8G2_R0, u8x8_byte_stm32_hw_i2c,
-                                         u8x8_gpio_and_delay_hw);
-
   /* Initialize Display */
-  u8g2_InitDisplay(&u8g2);
-  u8g2_SetPowerSave(&u8g2, 0);
+  display_setup();
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -315,13 +152,16 @@ int main(void) {
     if (stop_count == 0) { // 计数为0,进入stop模式
       enter_stop_mode();
     }
-    get_battery_info(&bq40z50_ctx, &info);
+    get_battery_info(&bq40z50, &info);
     get_ip2366_info(&ip2366_info);
 
-    mainScreen(&u8g2, &info, &ip2366_info);
+    mainScreen(&info, &ip2366_info);
 
     stop_count--;
-    HAL_Delay(1000);
+    if (stop_count < 0) {
+      stop_count = 0;
+    }
+    HAL_Delay(500);
   }
   /* USER CODE END 3 */
 }
@@ -477,15 +317,18 @@ static void MX_GPIO_Init(void) {
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
   // 只要有按键则重置计数或者ip2366唤醒
   if (GPIO_Pin == KEY1_Pin || GPIO_Pin == INT_2366_Pin) {
-    if (stop_count == 0) { // stop模式下，而ip2366状态变化则唤醒
-      exit_stop_mode();
-    }
     // ip2366激活或者进入休眠都需要重置stop计数
-    stop_count = 10;
+    stop_count = 20;
   }
 }
 
-void HAL_SYSTICK_Callback(void) { key_scan(); }
+static uint8_t timeTicks = 0;
+void HAL_SYSTICK_Callback(void) {
+  if ((++timeTicks) >= 5) {
+    timeTicks = 0;
+    button_ticks();
+  }
+}
 
 /* USER CODE END 4 */
 
@@ -495,7 +338,8 @@ void HAL_SYSTICK_Callback(void) { key_scan(); }
  */
 void Error_Handler(void) {
   /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
+  /* User can add his own implementation to report the HAL error return state
+   */
   __disable_irq();
   while (1) {
   }
@@ -513,8 +357,8 @@ void Error_Handler(void) {
 void assert_failed(uint8_t *file, uint32_t line) {
   /* USER CODE BEGIN 6 */
   /* User can add his own implementation to report the file name and line
-     number, sex: printf("Wrong parameters value: file %s on line %d\r\n", file,
-     line) */
+     number, sex: printf("Wrong parameters value: file %s on line %d\r\n",
+     file, line) */
   /* USER CODE END 6 */
 }
 #endif /* USE_FULL_ASSERT */

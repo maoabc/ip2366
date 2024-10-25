@@ -1,0 +1,15 @@
+[submodule "libs/sw_i2c"]
+	path = libs/sw_i2c
+	url = git@github.com:maoabc/sw_i2c.git
+[submodule "libs/ip2366"]
+	path = libs/ip2366
+	url = git@github.com:maoabc/libip2366.git
+[submodule "libs/smbus"]
+	path = libs/smbus
+	url = git@github.com:maoabc/sw_smbus.git
+[submodule "libs/button"]
+	path = libs/button
+	url = git@github.com:maoabc/mybutton.git
+[submodule "libs/bq40z50"]
+	path = libs/bq40z50
+	url = git@github.com:maoabc/libbq40z50.git
